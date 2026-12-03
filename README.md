@@ -106,7 +106,7 @@ In alternativa al workflow, puoi scrivere URL e chiave direttamente in `site/con
 
 ### 3. Evitare la sospensione (piano gratuito)
 Il piano gratuito di Supabase sospende il progetto dopo circa 7 giorni senza attività. Il workflow
-`.github/workflows/keepalive.yml` esegue ogni 2 giorni una chiamata innocua al database. Usa le variabili del repository `SUPABASE_URL`/`SUPABASE_KEY` oppure, se assenti (es. definite solo nell'ambiente `github-pages`), legge gli stessi valori pubblici dal `config.js` pubblicato.
+`.github/workflows/keepalive.yml` esegue due volte al giorno alcune letture innocue del database (Supabase richiede qualche richiesta al giorno: un ping ogni 2 giorni si è rivelato insufficiente). Usa le variabili del repository `SUPABASE_URL`/`SUPABASE_KEY` oppure, se assenti (es. definite solo nell'ambiente `github-pages`), legge gli stessi valori pubblici dal `config.js` pubblicato.
 - Si può avviare a mano da **Actions → Keep-alive Supabase → Run workflow**, utile per verificarlo subito.
 - GitHub disattiva i workflow pianificati dopo 60 giorni senza commit nel repository e lo segnala via email: in quel caso riattivalo dalla scheda Actions.
 - Se il workflow fallisce, il progetto potrebbe essere già in pausa: riattivalo con **Restore** dalla dashboard di Supabase.

@@ -1,8 +1,9 @@
 name: Keep-alive Supabase
 
-# Il piano gratuito di Supabase sospende i progetti dopo ~7 giorni senza attività.
-# Questo job esegue ogni 2 giorni una chiamata innocua al database
-# (get_survey con un codice inesistente: legge la tabella dei link e risponde "invalid").
+# Il piano gratuito di Supabase sospende i progetti con attività insufficiente
+# nell'ultima settimana (indicativamente: qualche richiesta al database ogni giorno).
+# Questo job, due volte al giorno, esegue alcune chiamate innocue al database
+# (lettura di link inesistenti: rispondono "invalid").
 # Non crea dati e non tocca questionari, link o risposte.
 #
 # Configurazione: usa le variabili del repository SUPABASE_URL / SUPABASE_KEY se presenti;
@@ -11,7 +12,8 @@ name: Keep-alive Supabase
 
 on:
   schedule:
-    - cron: '23 5 */2 * *'
+    # due volte al giorno (orari UTC); minuti non "tondi" per evitare i ritardi di GitHub
+    - cron: '23 5,17 * * *'
   workflow_dispatch:
 
 permissions:
@@ -46,18 +48,31 @@ jobs:
           echo "SUPABASE_KEY=$key" >> "$GITHUB_ENV"
           echo "Progetto: ${url%/}"
 
-      - name: Chiamata al database
+      - name: Chiamate al database
         run: |
+          call() {
+            curl -sS --max-time 30 -X POST "$SUPABASE_URL/rest/v1/rpc/$1" \
+              -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" -d "$2" || true
+          }
+          # 1) Verifica che il database risponda (con nuovi tentativi)
+          ok=""
           for attempt in 1 2 3; do
-            body=$(curl -sS --max-time 30 -X POST "$SUPABASE_URL/rest/v1/rpc/get_survey" \
-              -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" \
-              -d '{"p_token":"keepalivecheck00000000"}') || body=""
+            body=$(call get_survey '{"p_token":"keepalivecheck00000000"}')
             echo "Risposta: $body"
-            if echo "$body" | grep -q '"status"'; then
-              echo "Database attivo."
-              exit 0
-            fi
+            if echo "$body" | grep -q '"status"'; then ok=1; break; fi
             sleep 20
           done
-          echo "::error::Il database non risponde: il progetto potrebbe essere sospeso. Riattivalo dalla dashboard di Supabase."
-          exit 1
+          if [ -z "$ok" ]; then
+            echo "::error::Il database non risponde: il progetto potrebbe essere sospeso. Riattivalo dalla dashboard di Supabase."
+            exit 1
+          fi
+          # 2) Altre letture distanziate, per un'attività giornaliera ben sopra la soglia
+          n=1
+          for fn in get_public_survey get_survey get_public_survey get_survey; do
+            sleep 15
+            arg=$([ "$fn" = get_survey ] && echo p_token || echo p_slug)
+            body=$(call "$fn" "{\"$arg\":\"keepalivecheck0000000$n\"}")
+            echo "$fn: $body"
+            n=$((n+1))
+          done
+          echo "Database attivo."
